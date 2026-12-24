@@ -11,7 +11,9 @@ sub runTask()
     m.command = invalid
     m.outbox = []
     m.failures = 0
+    m.why = ""
     m.box = loadBox()
+    print "[venuebox] app "; m.app.getVersion(); ", box "; m.box.address; ", paired "; m.box.token <> ""
     ' Only for a TV that isn't paired: anyone on the network can start an app on a Roku, and
     ' that must not move a paired TV to another box.
     m.setup = ""
@@ -56,6 +58,7 @@ end sub
 sub useBox(address as string, id as string, name as string)
     ' The same box again keeps its pairing.
     if address <> m.box.address or (id <> "" and m.box.id <> "" and id <> m.box.id) then m.box.token = ""
+    m.why = ""
     m.box.address = address
     m.box.id = id
     m.box.name = name
@@ -303,7 +306,7 @@ function canDecode(codec as string) as boolean
 end function
 
 sub stayConnected()
-    tell("connecting")
+    tell("connecting", { detail: m.why }) ' why the last try ended stays readable
     code = connectOnce()
     if m.command <> invalid then return
     if code = 4401 or code = 4403 then
@@ -312,38 +315,61 @@ sub stayConnected()
         return
     end if
     m.failures = m.failures + 1
-    tell("offline")
+    tell("offline", { detail: m.why })
     if m.failures mod 3 = 0 then refindBox()
     waitMs = 30000
     if code <> 4409 and m.failures < 5 then waitMs = 1000 * 2 ^ (m.failures - 1)
     pauseFor(waitMs)
 end sub
 
+' Why the last connection ended: on the screen, and on the Roku's debug console (port 8085).
+' Never the token or a link.
+sub because(why as string)
+    m.why = why
+    print "[venuebox] "; m.box.address; ": "; why
+end sub
+
 ' One connection, from start to end. Returns the close code (0: the network failed).
 function connectOnce() as integer
     there = CreateObject("roSocketAddress")
-    if not there.setAddress(m.box.address) then return 0
+    if not there.setAddress(m.box.address) then
+        because("not an address")
+        return 0
+    end if
     sock = CreateObject("roStreamSocket")
-    sock.setMessagePort(m.port)
+    ' With a port the socket connects in the background, and is writable once it has. On a real
+    ' Roku isConnected can't be waited for.
     sock.notifyReadable(true)
+    sock.notifyWritable(true)
+    sock.notifyException(true)
+    sock.setMessagePort(m.port)
     sock.setSendToAddress(there)
-    sock.connect()
+    started = sock.connect()
     t = CreateObject("roTimespan")
-    while not sock.isConnected()
+    while not sock.isWritable() and not sock.isConnected()
         if t.totalMilliseconds() > 6000 or m.command <> invalid then
+            because("no connection (started " + started.toStr() + ", status " + sock.status().toStr() + ")")
             sock.close()
             return 0
         end if
         pump(50)
     end while
+    print "[venuebox] "; m.box.address; ": connected in"; t.totalMilliseconds(); " ms, isConnected "; sock.isConnected(); ", status"; sock.status()
+    sock.notifyWritable(false) ' else it reports "writable" all day
     code = 0
-    if upgrade(sock) then code = talk(sock)
+    if upgrade(sock) then
+        code = talk(sock)
+        if code <> 0 then because("closed, code " + code.toStr())
+    end if
     sock.close()
     return code
 end function
 
 function upgrade(sock as object) as boolean
-    if sock.sendStr(wsRequest(m.box.address, "/client")) <= 0 then return false
+    if sock.sendStr(wsRequest(m.box.address, "/client")) <= 0 then
+        because("couldn't send (status " + sock.status().toStr() + ")")
+        return false
+    end if
     one = CreateObject("roByteArray")
     one[0] = 0
     head = CreateObject("roByteArray")
@@ -351,24 +377,32 @@ function upgrade(sock as object) as boolean
     while t.totalMilliseconds() < 6000 and head.count() < 4096
         if sock.getCountRcvBuf() > 0 then
             ' One byte at a time, so nothing after the headers is swallowed.
-            if sock.receive(one, 0, 1) <> 1 then return false
+            if sock.receive(one, 0, 1) <> 1 then exit while
             head.push(one[0])
             n = head.count()
             if n >= 4 and head[n - 1] = 10 and head[n - 2] = 13 and head[n - 3] = 10 then
-                return Instr(1, head.toAsciiString(), " 101 ") > 0
+                first = head.toAsciiString().tokenize(Chr(13))[0]
+                if Instr(1, first, " 101 ") > 0 then return true
+                because("the box answered " + Left(first, 60))
+                return false
             end if
         else
             pump(50)
         end if
     end while
+    because("no answer after connecting (" + head.count().toStr() + " bytes, status " + sock.status().toStr() + ")")
     return false
 end function
 
 function talk(sock as object) as integer
     ws = wsNew(sock)
     m.outbox = []
-    if not wsSendText(ws, FormatJson(hello())) then return 0
+    if not wsSendText(ws, FormatJson(hello())) then
+        because("couldn't send hello (status " + sock.status().toStr() + ")")
+        return 0
+    end if
     quiet = CreateObject("roTimespan")
+    ended = 0
     while m.command = invalid
         got = wsRead(ws)
         while got <> invalid
@@ -378,6 +412,8 @@ function talk(sock as object) as integer
             if msg <> invalid and type(msg) = "roAssociativeArray" then
                 if msg["type"] = "welcome" then
                     m.failures = 0
+                    m.why = ""
+                    print "[venuebox] welcome"
                     tell("connected", { name: strOr(msg["name"], "") })
                 else
                     m.top.inbox = msg
@@ -386,14 +422,23 @@ function talk(sock as object) as integer
             got = wsRead(ws)
         end while
         while m.outbox.count() > 0
-            if not wsSendText(ws, FormatJson(m.outbox.shift())) then return 0
+            if not wsSendText(ws, FormatJson(m.outbox.shift())) then
+                because("couldn't send (status " + sock.status().toStr() + ")")
+                return 0
+            end if
         end while
         if ws.pinged = true then
             ws.pinged = false
             quiet.mark()
         end if
+        ' Readable with nothing to read: the other side has closed. Asked in this order, and a
+        ' few times, so data arriving in between isn't taken for it.
+        if sock.isReadable() and sock.getCountRcvBuf() = 0 then ended = ended + 1 else ended = 0
         ' The box pings every 30 s: silence means it's gone.
-        if ws.broken or not sock.isConnected() or quiet.totalSeconds() > 75 then return 0
+        if ws.broken or ended >= 3 or quiet.totalSeconds() > 75 then
+            because("connection lost (broken " + ws.broken.toStr() + ", silent " + quiet.totalSeconds().toStr() + " s, status " + sock.status().toStr() + ")")
+            return 0
+        end if
         pump(100)
     end while
     return 1000

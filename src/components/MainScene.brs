@@ -73,7 +73,7 @@ sub drawPanel()
         detail = "On the box's TVs page, find Venuebox apps and type this code."
     else if s.state = "connecting" or s.state = "offline" then
         title = "Connecting to " + where + "..."
-        if s.state = "offline" then detail = "The box isn't answering. This TV reconnects by itself."
+        if s.state = "offline" or strOr(s.detail, "") <> "" then detail = "The box isn't answering. This TV reconnects by itself." + Chr(10) + "(" + s.address + ": " + strOr(s.detail, "") + ")"
     else if m.page <> invalid and m.page.playable then
         title = strOr(m.page.title, "")
         detail = "Loading..."

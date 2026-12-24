@@ -31,6 +31,16 @@ Module.prototype._compile = function (code, file, ...rest) {
     const list = '"content-transfer-encoding","cookie","cookie2",';
     if (!code.includes(list)) throw new Error("sim-worker.cjs: brs-node changed; check its header list");
     code = code.replace(list, '"content-transfer-encoding",');
+    // Its sockets connect at once and then say isConnected. A real Roku connects in the
+    // background; one never came online with an app that waited for isConnected. So here
+    // isConnected stays false and a socket turns writable a moment after connecting.
+    const swap = (from, to) => {
+      if (code.split(from).length !== 2) throw new Error(`sim-worker.cjs: brs-node changed; can't find ${from}`);
+      code = code.replace(from, to);
+    };
+    const head = 'isConnected=new c.bV("isConnected",{signature:{args:[],returns:r.AN.Boolean},';
+    swap(`${head}impl:e=>r.sk.from(this.connected)})`, `${head}impl:e=>r.sk.False})`);
+    swap("impl:e=>r.sk.from(this.connected&&!this.peerClosed)})", "impl:e=>r.sk.from(this.connected&&!this.peerClosed&&Date.now()-(this.asked??=Date.now())>300)})");
   }
   return compile.call(this, code, file, ...rest);
 };
