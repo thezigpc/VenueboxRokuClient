@@ -48,13 +48,11 @@ ask the box session (ListAgents, name starts with `gamebroker`) to change the co
   `venuebox-roku-X.Y.Z.zip` and `venuebox-roku.json` (version, size, sha256, minBoxVersion).
   `npm test`, `npm run build` (not at the same time: the tests are timing-sensitive), then
   `gh release create vX.Y.Z out/venuebox-roku-X.Y.Z.zip out/venuebox-roku.json`.
-- The box installs it on TVs: that feature is GameBroker's. `tools/roku-install.mjs` is a tested,
-  dependency-free installer it can use. Each Roku needs developer mode switched on by hand once,
-  and has one slot for a sideloaded app.
-- The box may start the app with `/launch/dev?box=<ip:7210>&setup=<one-time code>`. An unpaired
-  app then goes to that box and sends `setup` once in `/pair/start`; a paired one ignores both.
-  `setup` is a **proposal** to GameBroker, not in the contract yet.
-
+- Box 0.55.0+ installs it on TVs (contract: "Installing the Roku app from the box"; its code is a
+  port of `tools/roku-install.mjs`). It relies on the asset names and the five JSON fields: keep them.
+  Each Roku needs developer mode switched on by hand once, and has one slot for a sideloaded app.
+- The box starts the app with `/launch/dev?box=<ip:7210>&setup=<one-time code>`. An unpaired app
+  goes to that box and sends `setup` once in `/pair/start`, which pairs it; a paired one ignores both.
 - **Licence:** Roku's Developer Tools License Agreement (2026-08-28, section 4.2) allows sideloading
   only for "internal, non-public, non-commercial" testing on devices linked to the developer's own
   account. Showing it to a venue's customers needs the Streaming Store. The owner's decision is open.
