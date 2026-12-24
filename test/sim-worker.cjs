@@ -40,6 +40,8 @@ Module.prototype._compile = function (code, file, ...rest) {
     };
     const head = 'isConnected=new c.bV("isConnected",{signature:{args:[],returns:r.AN.Boolean},';
     swap(`${head}impl:e=>r.sk.from(this.connected)})`, `${head}impl:e=>r.sk.False})`);
+    // Nor may the app conclude anything from isReadable: always true here for a connected socket.
+    swap("r.sk.from(this.recvBuffer.length>0||this.peerClosed)", "r.sk.from(this.connected||this.peerClosed)");
     swap("impl:e=>r.sk.from(this.connected&&!this.peerClosed)})", "impl:e=>r.sk.from(this.connected&&!this.peerClosed&&Date.now()-(this.asked??=Date.now())>300)})");
   }
   return compile.call(this, code, file, ...rest);

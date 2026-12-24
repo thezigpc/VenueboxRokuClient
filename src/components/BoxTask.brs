@@ -402,12 +402,11 @@ function talk(sock as object) as integer
         return 0
     end if
     quiet = CreateObject("roTimespan")
-    ended = 0
+    asked = false
     while m.command = invalid
         got = wsRead(ws)
         while got <> invalid
             if got.kind = "close" then return got.code
-            quiet.mark()
             msg = ParseJson(got.text)
             if msg <> invalid and type(msg) = "roAssociativeArray" then
                 if msg["type"] = "welcome" then
@@ -427,15 +426,19 @@ function talk(sock as object) as integer
                 return 0
             end if
         end while
-        if ws.pinged = true then
-            ws.pinged = false
+        if ws.heard then
+            ws.heard = false
+            asked = false
             quiet.mark()
         end if
-        ' Readable with nothing to read: the other side has closed. Asked in this order, and a
-        ' few times, so data arriving in between isn't taken for it.
-        if sock.isReadable() and sock.getCountRcvBuf() = 0 then ended = ended + 1 else ended = 0
-        ' The box pings every 30 s: silence means it's gone.
-        if ws.broken or ended >= 3 or quiet.totalSeconds() > 75 then
+        ' Is the box still there? Only an answer proves it: what a Roku's socket says about
+        ' itself (isConnected, isReadable) can't be trusted. So ask with a ping when it has been
+        ' quiet, and give up when nothing at all comes back.
+        if quiet.totalSeconds() >= 15 and not asked then
+            asked = true
+            wsSend(ws, 9, CreateObject("roByteArray"))
+        end if
+        if ws.broken or quiet.totalSeconds() > 25 then
             because("connection lost (broken " + ws.broken.toStr() + ", silent " + quiet.totalSeconds().toStr() + " s, status " + sock.status().toStr() + ")")
             return 0
         end if

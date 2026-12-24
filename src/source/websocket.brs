@@ -3,7 +3,7 @@
 ' use a stand-in.
 
 function wsNew(sock as object) as object
-    return { sock: sock, stage: "head", buf: wsBytes(2), got: 0, need: 2, op: 0, fin: true, msgOp: 0, text: "", broken: false }
+    return { sock: sock, stage: "head", buf: wsBytes(2), got: 0, need: 2, op: 0, fin: true, msgOp: 0, text: "", broken: false, heard: false }
 end function
 
 function wsBytes(size as integer) as object
@@ -95,6 +95,7 @@ function wsRead(ws as object) as object
             n = ws.sock.receive(ws.buf, ws.got, want)
             if n <= 0 then return invalid
             ws.got = ws.got + n
+            ws.heard = true
         end if
         if ws.got >= ws.need then
             done = wsStep(ws)
@@ -133,7 +134,6 @@ function wsStep(ws as object) as object
     fin = ws.fin
     wsExpect(ws, "head", 2)
     if op = 9 then
-        ws.pinged = true
         wsSend(ws, 10, b)
     else if op = 8 then
         code = 1005

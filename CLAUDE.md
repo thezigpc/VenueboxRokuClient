@@ -1,7 +1,8 @@
 # Venuebox Roku client: project notes
 
-Status: **v0.4.1** (2026-12-24). 0.4.0 installed and paired on a real Roku TV (G140X, OS 16.0.4) but
-its control connection never opened; 0.4.1 is the fix, tested only in the simulator so far.
+Status: **v0.4.2** (2026-12-24). On a real Roku TV (G140X, OS 16.0.4) install, pairing, finding the
+box, connecting and `welcome` work; 0.4.1 then dropped the connection, and 0.4.2 is the fix.
+
 The box can't encode HLS yet, so games don't show on a Roku. From box 0.54.0 / SDK 0.35.0 it sends
 **native scenes** (menus, photo wall, leaderboards the TV draws from JSON; `SceneView`, `SceneTask`,
 `source/scene.brs`). Video links, captions, announcements and identify work without the encoder.
@@ -25,8 +26,9 @@ ask the box session (ListAgents, name starts with `gamebroker`) to change the co
 - Token storage: `roRegistrySection` "venuebox" (address, id, name, token).
 - Discovery: `src/source/mdns.brs` sends one question from an ordinary UDP port and the box
   answers it directly. Typing the address is the fallback.
-- Sockets: with a message port `connect()` finishes in the background. Wait for `isWritable()`, never
-  for `isConnected()`. The simulator hides this, so `test/sim-worker.cjs` makes it strict.
+- Sockets on a real Roku (seen on OS 16.0.4): `isConnected()` stays false on a working background
+  connection, and `isReadable()` can be true with nothing to read. Wait for `isWritable()` to connect,
+  and prove the box is there with a ping. `test/sim-worker.cjs` makes the simulator behave like this.
 - The app prints `[venuebox] ...` on the Roku's debug console (port 8085): why a connection ended.
 - `box` is a reserved word in BrightScript. Set custom text sizes with `label.font.size` in code:
   an inline `<Font>` with a system font draws nothing in the simulator.
