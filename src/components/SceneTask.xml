@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Fetches a native scene and keeps it fresh. Only a changed scene is handed on. -->
+<component name="SceneTask" extends="Task">
+    <interface>
+        <field id="url" type="string" />
+        <!-- { origin, header }: sent only to that origin; may change while running -->
+        <field id="cookie" type="assocarray" />
+        <!-- set it to fetch now: the box says the page changed -->
+        <field id="poke" type="boolean" alwaysNotify="true" />
+        <field id="scene" type="assocarray" alwaysNotify="true" />
+        <field id="problem" type="string" alwaysNotify="true" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/source/util.brs" />
+    <script type="text/brightscript" uri="pkg:/source/scene.brs" />
+    <script type="text/brightscript" uri="SceneTask.brs" />
+</component>

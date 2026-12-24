@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Everything on the network: finds the box, pairs, and keeps the control channel open. -->
+<component name="BoxTask" extends="Task">
+    <interface>
+        <!-- { box, setup }: the box that started the app; only used while not paired -->
+        <field id="offer" type="assocarray" />
+        <!-- to the task: a message for the box; a staff command { kind: "address"|"box"|"forget"|"search" } -->
+        <field id="outbox" type="assocarray" alwaysNotify="true" />
+        <field id="command" type="assocarray" alwaysNotify="true" />
+        <!-- from the task: what's going on { state, ... }; a message from the box -->
+        <field id="status" type="assocarray" alwaysNotify="true" />
+        <field id="inbox" type="assocarray" alwaysNotify="true" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/source/util.brs" />
+    <script type="text/brightscript" uri="pkg:/source/mdns.brs" />
+    <script type="text/brightscript" uri="pkg:/source/websocket.brs" />
+    <script type="text/brightscript" uri="BoxTask.brs" />
+</component>

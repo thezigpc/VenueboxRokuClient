@@ -1,0 +1,62 @@
+# Venuebox Roku client: project notes
+
+Status: **v0.4.0, tested only in the simulator** (2026-12-24). Not yet run on a real Roku.
+The box can't encode HLS yet, so games don't show on a Roku. From box 0.54.0 / SDK 0.35.0 it sends
+**native scenes** (menus, photo wall, leaderboards the TV draws from JSON; `SceneView`, `SceneTask`,
+`source/scene.brs`). Video links, captions, announcements and identify work without the encoder.
+
+A Roku channel that pairs with a Bar Games box ("Venuebox") and shows what the box sends
+it: game TV pages and menus as an **HLS stream** the box encodes (Roku has no web browser),
+plus the box's idle screen and status. Better than AirPlay for Rokus: no AirPlay code per
+TV, one encode shared by many TVs, starts with the TV, reconnects by itself.
+
+## The contract
+`C:\CodeProjects\GameBroker\docs\NATIVE-CLIENTS.md` is the source of truth: discovery
+(`_venuebox._tcp`), pairing (6-digit code shown on the TV, entered on the box's TVs page),
+device token, the WebSocket control channel, `hls` delivery, native scenes. Don't invent protocol here;
+ask the box session (ListAgents, name starts with `gamebroker`) to change the contract.
+
+## Platform
+- BrightScript + SceneGraph. A `Video` node plays the box's HLS URL; a simple scene shows
+  pairing code, "connecting to <box>", and errors in the venue's style.
+- Roku has **no web view** and channels can't ship native code: pages arrive as a stream, never HTML.
+- WebSocket: none built in; ours is `src/source/websocket.brs`, over `roStreamSocket`.
+- Token storage: `roRegistrySection` "venuebox" (address, id, name, token).
+- Discovery: `src/source/mdns.brs` sends one question from an ordinary UDP port and the box
+  answers it directly. Typing the address is the fallback.
+- `box` is a reserved word in BrightScript. Set custom text sizes with `label.font.size` in code:
+  an inline `<Font>` with a system font draws nothing in the simulator.
+
+## Layout
+- `src/components/BoxTask.*`: all networking (find, pair, control channel), on its own thread.
+- `src/components/MainScene.*`: the screen, the player, captions, announcements, remote keys.
+- Never print, store or send back a `video` link: it carries the media server's key.
+
+## Commands
+- `npm test`: runs the app in `brs-node` against GameBroker's real `VenueboxHub` on 127.0.0.1
+  (`GAMEBROKER` overrides its path). Screenshots go to `test/shots/`. The simulator has no
+  video decoder, so playback itself needs a real Roku. Always seed a registry address in tests:
+  without one the app finds the real box on the LAN and asks it to pair.
+- `npm run build`: compile check, then `out/venuebox-roku-<version>.zip`. The version is in both
+  `package.json` and `src/manifest`.
+- `npm run sideload -- <roku> [box address]`: installs AND starts it on that Roku (ask first).
+  Password: `ROKU_PASSWORD`, or the git-ignored `rokutv-*.txt`. Never print or commit it.
+- Developer mode: Home x3, Up x2, Right, Left, Right, Left, Right; set a password.
+
+## Releases and installing from the box
+- Public repo `thezigpc/VenueboxRokuClient`. A release is tag `vX.Y.Z` with
+  `venuebox-roku-X.Y.Z.zip` and `venuebox-roku.json` (version, size, sha256, minBoxVersion).
+  `npm test`, `npm run build` (not at the same time: the tests are timing-sensitive), then
+  `gh release create vX.Y.Z out/venuebox-roku-X.Y.Z.zip out/venuebox-roku.json`.
+- The box installs it on TVs: that feature is GameBroker's. `tools/roku-install.mjs` is a tested,
+  dependency-free installer it can use. Each Roku needs developer mode switched on by hand once,
+  and has one slot for a sideloaded app.
+- The box may start the app with `/launch/dev?box=<ip:7210>&setup=<one-time code>`. An unpaired
+  app then goes to that box and sends `setup` once in `/pair/start`; a paired one ignores both.
+  `setup` is a **proposal** to GameBroker, not in the contract yet.
+
+## Rules
+- Don't send keypresses, launches or power commands to the user's Rokus without asking
+  (sideloading the dev channel counts as a launch: ask first).
+- Commit and release only when the user asks. The repo is **public**: no passwords, LAN
+  addresses or venue details in it.

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Draws a native scene: one slide at a time, the next one loaded before it is shown. -->
+<component name="SceneView" extends="Group">
+    <interface>
+        <!-- { origin, header }: set before url; may be renewed while showing -->
+        <field id="cookie" type="assocarray" onChange="onCookie" />
+        <!-- set it to fetch now -->
+        <field id="poke" type="boolean" onChange="onPoke" alwaysNotify="true" />
+        <!-- why state is "error" -->
+        <field id="problem" type="string" value="" />
+        <!-- "" stops it and lets go of the pictures -->
+        <field id="url" type="string" onChange="onUrl" alwaysNotify="true" />
+        <!-- "", "loading", "playing" or "error" -->
+        <field id="state" type="string" value="" />
+        <!-- the slide on screen, counted from 0 -->
+        <field id="slide" type="integer" value="-1" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/source/util.brs" />
+    <script type="text/brightscript" uri="pkg:/source/scene.brs" />
+    <script type="text/brightscript" uri="SceneView.brs" />
+    <children>
+        <Group id="slides" />
+        <Group id="overlay" />
+        <Animation id="fade" duration="0.6" easeFunction="linear">
+            <FloatFieldInterpolator id="fadeIn" key="[0,1]" keyValue="[0,1]" />
+        </Animation>
+        <Timer id="slideTimer" />
+        <Timer id="tick" duration="0.1" repeat="true" />
+        <Timer id="loadTimer" duration="8" />
+    </children>
+</component>

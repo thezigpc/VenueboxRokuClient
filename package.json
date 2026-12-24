@@ -1,0 +1,20 @@
+{
+  "name": "venuebox-roku-client",
+  "version": "0.4.0",
+  "private": true,
+  "type": "module",
+  "description": "Venuebox display client for Roku",
+  "scripts": {
+    "check": "bsc --project bsconfig.json",
+    "build": "node tools/build.mjs",
+    "test": "node --test --test-force-exit \"test/*.test.mjs\"",
+    "sideload": "node tools/sideload.mjs"
+  },
+  "devDependencies": {
+    "brighterscript": "^0.73.10",
+    "brs-node": "^2.7.3",
+    "roku-deploy": "^3.18.5",
+    "tsx": "^4.23.16",
+    "ws": "^8.23.4"
+  }
+}

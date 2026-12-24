@@ -1,0 +1,9 @@
+out/
+*.zip
+node_modules/
+.vscode/
+.DS_Store
+Thumbs.db
+test/shots/
+# Roku developer password (local only)
+rokutv-*.txt

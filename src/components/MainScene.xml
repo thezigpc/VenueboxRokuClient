@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Drawn back to front: status panel, native scene, video, captions, announcement, identify. -->
+<component name="MainScene" extends="Scene">
+    <interface>
+        <!-- { box, setup } from the launch: setting it starts the app -->
+        <field id="offer" type="assocarray" onChange="onOffer" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/source/util.brs" />
+    <script type="text/brightscript" uri="pkg:/source/scene.brs" />
+    <script type="text/brightscript" uri="MainScene.brs" />
+    <children>
+        <Rectangle id="back" width="1920" height="1080" color="0x101528FF" />
+        <Group id="panel">
+            <Label id="brand" translation="[160,120]" width="1600" horizAlign="center" color="0xF2B33DFF" text="Venuebox" font="font:LargeBoldSystemFont" />
+            <Label id="title" translation="[160,300]" width="1600" horizAlign="center" wrap="true" color="0xF4F6FFFF" font="font:LargeBoldSystemFont" />
+            <Label id="code" translation="[160,430]" width="1600" horizAlign="center" color="0xF4F6FFFF" font="font:LargeBoldSystemFont" />
+            <Label id="detail" translation="[260,720]" width="1400" horizAlign="center" wrap="true" lineSpacing="12" color="0xB9C0DAFF" font="font:LargeSystemFont" />
+            <LabelList id="boxes" translation="[560,440]" itemSize="[800,72]" numRows="6" visible="false" />
+            <Label id="hint" translation="[160,980]" width="1600" horizAlign="center" color="0x7F88A8FF" font="font:LargeSystemFont" />
+        </Group>
+        <SceneView id="native" visible="false" />
+        <Video id="video" width="1920" height="1080" visible="false" enableUI="false" enableTrickPlay="false" />
+        <Group id="captions" visible="false">
+            <Rectangle id="capBack" width="1920" color="0x000000E0" />
+            <Label id="cap1" translation="[60,0]" width="1800" horizAlign="center" color="0xFFFFFFFF" font="font:LargeBoldSystemFont" />
+            <Label id="cap2" translation="[60,0]" width="1800" horizAlign="center" color="0xFFFFFFFF" font="font:LargeBoldSystemFont" />
+        </Group>
+        <Group id="announcement" visible="false">
+            <Rectangle id="annBack" width="1920" />
+            <Label id="annText" translation="[60,18]" width="1800" horizAlign="center" wrap="true" font="font:LargeBoldSystemFont" />
+        </Group>
+        <Group id="identify" visible="false">
+            <Rectangle width="1920" height="1080" color="0x101528F0" />
+            <Label id="idText" width="1920" height="1080" horizAlign="center" vertAlign="center" wrap="true" color="0xF2B33DFF" font="font:LargeBoldSystemFont" />
+        </Group>
+        <Timer id="retryTimer" duration="3" />
+        <Timer id="captionTimer" duration="8" />
+        <Timer id="annTimer" />
+        <Timer id="identifyTimer" duration="6" />
+        <Timer id="reportTimer" duration="10" repeat="true" />
+        <BoxTask id="box" />
+    </children>
+</component>
