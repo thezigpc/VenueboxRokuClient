@@ -5,6 +5,7 @@ import { existsSync, readFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { Worker } from "node:worker_threads";
 import { tsImport } from "tsx/esm/api";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -20,6 +21,27 @@ export async function until(what, check, ms = 10_000) {
     if (v) return v;
   }
   throw new Error(`timed out waiting for ${what}`);
+}
+
+// brs-node has no way to press a remote key from outside, but the memory it reads them from
+// passes through here on its way to the simulator's thread.
+let shared;
+const post = Worker.prototype.postMessage;
+Worker.prototype.postMessage = function (msg, ...rest) {
+  if (msg instanceof SharedArrayBuffer) shared = new Int32Array(msg);
+  return post.call(this, msg, ...rest);
+};
+const KEYS = { back: 0, up: 2, down: 3, left: 4, right: 5, select: 6, info: 10 };
+/** Presses and lets go of a key on the remote ("info" is the * key). */
+export async function press(key) {
+  const { KEY, MOD } = brs.DataType;
+  if (!shared) throw new Error("harness.mjs: brs-node changed; its key memory wasn't seen");
+  Atomics.store(shared, MOD, 0);
+  Atomics.store(shared, KEY, KEYS[key]);
+  await sleep(150);
+  Atomics.store(shared, MOD, 100);
+  Atomics.store(shared, KEY, KEYS[key] + 100);
+  await sleep(250);
 }
 
 const DEV = "venueboxtest";

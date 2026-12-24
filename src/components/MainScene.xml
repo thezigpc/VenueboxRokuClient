@@ -4,6 +4,8 @@
     <interface>
         <!-- { box, setup } from the launch: setting it starts the app -->
         <field id="offer" type="assocarray" onChange="onOffer" />
+        <!-- { screensaver, launches }: what only the main thread can find out -->
+        <field id="facts" type="assocarray" onChange="onFacts" />
     </interface>
     <script type="text/brightscript" uri="pkg:/source/util.brs" />
     <script type="text/brightscript" uri="pkg:/source/scene.brs" />

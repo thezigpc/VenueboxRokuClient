@@ -11,9 +11,28 @@ sub Main(args as dynamic)
             if GetInterface(args[key], "ifString") <> invalid then offer[key] = args[key]
         end for
     end if
+    ' A launch that comes while we run arrives here instead of restarting the app.
+    input = CreateObject("roInput")
+    input.setMessagePort(port)
+    facts = { screensaver: screensaverMinutes(), launches: 0 }
+    scene.facts = facts
     scene.offer = offer
     while true
         msg = wait(0, port)
         if type(msg) = "roSGScreenEvent" and msg.isScreenClosed() then return
+        if type(msg) = "roInputEvent" then
+            facts.launches = facts.launches + 1
+            facts.screensaver = screensaverMinutes()
+            scene.facts = facts
+        end if
     end while
 end sub
+
+' Minutes until the TV's own screensaver starts: 0 = off, -1 = the TV won't say.
+function screensaverMinutes() as integer
+    try
+        return CreateObject("roAppManager").getScreensaverTimeout()
+    catch e
+        return -1
+    end try
+end function

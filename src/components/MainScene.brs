@@ -14,6 +14,7 @@ sub init()
     m.boxList = []
     m.ann = invalid
     m.annHeight = 0
+    m.test = invalid ' the screen test, while it is open
 
     m.box.observeField("status", "onStatus")
     m.box.observeField("inbox", "onMessage")
@@ -500,6 +501,11 @@ end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean
     if not press then return false
+    if m.test <> invalid and key = "back" then
+        m.top.removeChild(m.test)
+        m.test = invalid
+        return true
+    end if
     if m.movie <> invalid then
         if key = "play" then
             if m.video.state = "paused" then m.video.control = "resume" else m.video.control = "pause"
@@ -533,7 +539,7 @@ sub showMenu()
     line = "Not connected to a box."
     if strOr(m.link.address, "") <> "" then line = "Box: " + strOr(m.link.box, "") + " " + m.link.address
     d.message = [line]
-    d.buttons = ["Close", "Type the box's address", "Forget this box and look again"]
+    d.buttons = ["Close", "Type the box's address", "Forget this box and look again", "Screen test"]
     d.observeField("buttonSelected", "onMenu")
     m.top.dialog = d
 end sub
@@ -543,6 +549,14 @@ sub onMenu()
     m.top.dialog.close = true
     if picked = 1 then askAddress()
     if picked = 2 then m.box.command = { kind: "forget" }
+    if picked = 3 and m.test = invalid then
+        m.test = m.top.createChild("ScreenTest")
+        onFacts()
+    end if
+end sub
+
+sub onFacts()
+    if m.test <> invalid then m.test.facts = m.top.facts
 end sub
 
 sub askAddress()
