@@ -39,6 +39,32 @@ sub Main()
     same("progress halfway", progressShare(parts[2], 5), 0.75)
     same("progress end", progressShare(parts[2], 50), 1)
 
+    noon = readScene({ "v": 1, "slides": [{ "items": [{ "type": "clock", "time": 43199 }, { "type": "clock", "time": 86399, "format": "H:mm" }, { "type": "clock", "time": 3600, "format": "h:mm", "shift": { "in": 100, "by": 3600 } }, { "type": "clock" }] }] }, "http://b/").slides[0].items
+    same("clock without a time dropped", noon.count(), 3)
+    same("clock", clockText(noon[0], 0.5), "11:59 AM")
+    same("clock noon", clockText(noon[0], 1), "12:00 PM")
+    same("clock 24 h midnight", clockText(noon[1], 1), "0:00")
+    same("clock before the shift", clockText(noon[2], 99), "1:01")
+    same("clock after the shift", clockText(noon[2], 100), "2:01")
+    more = readScene(ParseJson(ReadAsciiFile("pkg:/source/level2.json")), "http://b/")
+    same("bad caption box", more.captions.w, 0)
+    same("too short an age", more.maxAge, 60)
+    same("a second use of an id", more.slides[1].id, "")
+    same("every without an id plays in the rotation", more.slides[2].every, 0)
+    same("overlay off", more.slides[0].overlay, false)
+    same("overlay on", more.slides[1].overlay, true)
+    same("own transition", more.slides[0].fade, true)
+    same("the document's transition", more.slides[1].fade, false)
+    parts = more.slides[0].items
+    same("level 2 items", parts.count(), 3)
+    same("radius cut to a circle", parts[0].radius, 25)
+    same("column", parts[1].parts.count(), 1)
+    same("grid empty cell", parts[2].cells[1], invalid)
+    same("grid string cell", parts[2].cells[0].fill, "0x112233FF")
+    same("grid own bold", parts[2].cells[2].bold, false)
+    same("grid missing cell", parts[2].cells[3], invalid)
+    checkOrder()
+
     ' An answer made by the box's own code (test/unit.test.mjs writes it).
     raw = CreateObject("roByteArray")
     raw.fromHexString(ReadAsciiFile("pkg:/source/answer.txt").trim())
@@ -154,3 +180,91 @@ function fakeSock(data as object, chunk as integer) as object
         end function
     }
 end function
+
+' Plays slides written as "a b* c!10" (* next, !n every n minutes), and says what came up.
+function deck(spec as string) as object
+    slides = []
+    for each word in spec.tokenize(" ")
+        s = { id: Left(word, 1), every: 0, jumps: Mid(word, 2, 1) = "*" }
+        if Mid(word, 2, 1) = "!" then s.every = Mid(word, 3).toInt()
+        slides.push(s)
+    end for
+    return slides
+end function
+
+' Shows `n` slides of `secs` seconds each, starting from p.shown at p.now.
+function play(p as object, n as integer, secs = 10 as integer) as string
+    out = ""
+    for i = 1 to n
+        pick = orderPick(p.o, p.slides, p.shown, p.now)
+        if pick = invalid then
+            out = out + "-"
+        else
+            orderDid(p.o, p.slides, pick, p.now, true)
+            p.shown = pick.index
+            out = out + p.slides[pick.index].id
+        end if
+        p.now = p.now + secs
+    end for
+    return out
+end function
+
+function begin(spec as string) as object
+    p = { o: orderNew(0), slides: deck(spec), shown: -1, now: 0 }
+    orderTake(p.o, p.slides)
+    return p
+end function
+
+sub change(p as object, spec as string)
+    id = ""
+    if p.shown >= 0 then id = p.slides[p.shown].id
+    p.slides = deck(spec)
+    orderTake(p.o, p.slides)
+    p.shown = orderWhere(p.slides, id, p.shown)
+end sub
+
+sub checkOrder()
+    same("order: rotation", play(begin("a b c"), 5), "abcab")
+    same("order: one slide stays", play(begin("a"), 3), "a--")
+    same("order: next in the first document doesn't jump", play(begin("a b* c"), 4), "abca")
+    p = begin("a b c d")
+    play(p, 1)
+    change(p, "a b c d x* y*")
+    same("order: next jumps, oldest first, rotation goes on", play(p, 6), "xybcdx")
+    p = begin("a b c d")
+    play(p, 1)
+    change(p, "a b c d x*")
+    play(p, 1)
+    change(p, "a b c d x* q")
+    same("order: a change while a next slide shows keeps the place", play(p, 2), "bc")
+    p = begin("a b c")
+    play(p, 1)
+    change(p, "a x* b c")
+    same("order: a turn straight after its jump is skipped", play(p, 4), "xbca")
+    p = begin("a b")
+    play(p, 1)
+    change(p, "a b x*")
+    play(p, 1)
+    change(p, "a b")
+    change(p, "a b x*")
+    same("order: an id that left and came back jumps again", play(p, 2), "xb")
+    p = begin("a b e!1")
+    same("order: every", play(p, 15), "abababeababaeba")
+    same("order: every can't starve the rotation", play(begin("a b e!1 f!1"), 8, 120), "aebfaebf")
+    p = begin("a e!1")
+    same("order: one slide gives way to every", play(p, 9), "a-----ea-")
+    p = begin("a b e!1")
+    play(p, 4)
+    change(p, "a b c e!1")
+    same("order: timers survive a change", play(p, 3), "cae")
+    p = begin("a b c d")
+    play(p, 2)
+    change(p, "a c d")
+    same("order: the slide on screen was removed", p.shown, -1)
+    same("order: the one in its place is next", play(p, 3), "cda")
+    p = begin("a b c")
+    play(p, 3)
+    change(p, "a")
+    same("order: fewer slides", play(p, 2), "a-")
+    same("order: ids tell a from A", slideById(deck("A a"), "a"), 1)
+end sub

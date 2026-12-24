@@ -297,7 +297,9 @@ function hello() as object
         can = m.device.canDecodeAudio({ Codec: codec })
         if can <> invalid and can.result = true then video["audio"].push(codec)
     end for
-    return { "type": "hello", "v": 1, "token": m.box.token, "platform": "roku", "model": m.device.getModelDisplayName(), "appVersion": m.app.getVersion(), "screens": screenList(), "deliveries": ["hls", "scene"], "video": video, "captions": true, "announcements": true, "announcementsOverVideo": true }
+    out = { "type": "hello", "v": 1, "token": m.box.token, "platform": "roku", "model": m.device.getModelDisplayName(), "appVersion": m.app.getVersion(), "screens": screenList(), "deliveries": ["hls", "scene"], "video": video, "captions": true, "announcements": true, "announcementsOverVideo": true, "sceneLevel": 2 }
+    if m.top.facts <> invalid then out.append(m.top.facts) ' effects, screensaver
+    return out
 end function
 
 function canDecode(codec as string) as boolean

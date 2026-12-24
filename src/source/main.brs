@@ -18,11 +18,16 @@ sub Main(args as dynamic)
     scene.facts = facts
     scene.offer = offer
     while true
-        msg = wait(0, port)
+        msg = wait(60000, port)
         if type(msg) = "roSGScreenEvent" and msg.isScreenClosed() then return
         if type(msg) = "roInputEvent" then
             facts.launches = facts.launches + 1
-            facts.screensaver = screensaverMinutes()
+            scene.facts = facts
+        end if
+        ' Staff may switch the screensaver off while the app is open.
+        saver = screensaverMinutes()
+        if saver <> facts.screensaver then
+            facts.screensaver = saver
             scene.facts = facts
         end if
     end while

@@ -14,9 +14,12 @@
         <field id="state" type="string" value="" />
         <!-- the slide on screen, counted from 0 -->
         <field id="slide" type="integer" value="-1" />
+        <!-- { x, y, w, h } where captions and announcements go; w = 0: anywhere -->
+        <field id="captions" type="assocarray" />
     </interface>
     <script type="text/brightscript" uri="pkg:/source/util.brs" />
     <script type="text/brightscript" uri="pkg:/source/scene.brs" />
+    <script type="text/brightscript" uri="pkg:/source/order.brs" />
     <script type="text/brightscript" uri="SceneView.brs" />
     <children>
         <Group id="slides" />

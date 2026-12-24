@@ -4,20 +4,51 @@
 function readScene(json as dynamic, base as string) as object
     if type(json) <> "roAssociativeArray" or json["v"] <> 1 then return invalid
     if type(json["slides"]) <> "roArray" then return invalid
-    out = { slides: [], fade: json["transition"] <> "none", refresh: numberIn(json["refresh"], 5, 3600, 15), background: hexColor(json["background"], "0x101528FF"), overlay: readItems(json["overlay"], base) }
+    out = { slides: [], refresh: numberIn(json["refresh"], 5, 3600, 15), background: hexColor(json["background"], "0x101528FF"), overlay: readItems(json["overlay"], base) }
+    out.changeFades = json["change"] = "fade"
+    out.maxAge = 0 ' seconds it may stay without an answer; 0: no limit, and no pictures kept
+    if type(json["offline"]) = "roAssociativeArray" then out.maxAge = numberIn(json["offline"]["maxAge"], 60, 604800, 0)
+    out.captions = readCaptionBox(json["captions"])
+    ids = exactKeys()
     for each s in json["slides"]
-        if type(s) = "roAssociativeArray" and out.slides.count() < 60 then
-            items = readItems(s["items"], base)
-            out.slides.push({ items: items, seconds: numberIn(s["seconds"], 3, 3600, 12), background: hexColor(s["background"], out.background) })
+        if type(s) = "roAssociativeArray" and out.slides.count() < 200 then
+            slide = { items: readItems(s["items"], base), seconds: numberIn(s["seconds"], 3, 3600, 12), background: hexColor(s["background"], out.background) }
+            fade = json["transition"]
+            if s["transition"] = "fade" or s["transition"] = "none" then fade = s["transition"]
+            slide.fade = fade <> "none"
+            slide.overlay = s["overlay"] <> false
+            slide.id = strOr(s["id"], "")
+            if not CreateObject("roRegex", "^[A-Za-z0-9_-]{1,40}$", "").isMatch(slide.id) or ids.doesExist(slide.id) then slide.id = ""
+            if slide.id <> "" then ids[slide.id] = true
+            slide.every = 0
+            slide.jumps = s["next"] = true and slide.id <> ""
+            if slide.id <> "" and not slide.jumps then slide.every = numberIn(s["every"], 1, 1440, 0)
+            out.slides.push(slide)
         end if
     end for
     if out.slides.count() = 0 then return invalid
+    ' Something must be in the rotation.
+    if rotationOf(out.slides).count() = 0 then
+        for each slide in out.slides
+            slide.every = 0
+        end for
+    end if
     return out
+end function
+
+function readCaptionBox(c as dynamic) as object
+    none = { w: 0 }
+    if type(c) <> "roAssociativeArray" then return none
+    r = { x: numberIn(c["x"], 0, 1920, 0), y: numberIn(c["y"], 0, 1080, 0), w: numberIn(c["w"], 0, 1920, 0), h: numberIn(c["h"], 0, 1080, 0) }
+    if r.w < 600 or r.h < 80 or r.x + r.w > 1920 or r.y + r.h > 1080 then return none
+    return r
 end function
 
 function readItems(list as dynamic, base as string) as object
     out = []
     if type(list) <> "roArray" then return out
+    grids = 0
+    cells = 0
     for each i in list
         if type(i) = "roAssociativeArray" and out.count() < 80 then
             item = { kind: strOr(i["type"], ""), x: numberIn(i["x"], -1920, 1920, 0), y: numberIn(i["y"], -1080, 1080, 0), w: numberIn(i["w"], 0, 1920, 0), h: numberIn(i["h"], 0, 1080, 0) }
@@ -28,9 +59,18 @@ function readItems(list as dynamic, base as string) as object
                 item.fit = "scaleToFit"
                 if i["fit"] = "cover" then item.fit = "scaleToZoom"
                 if i["fit"] = "fill" then item.fit = "scaleToFill"
+                item.radius = radiusIn(i["radius"], item.w, item.h)
+                item.required = i["required"] = true
                 keep = item.url <> "" and item.w > 0 and item.h > 0
             else if item.kind = "rect" then
                 item.color = hexColor(i["color"], "0x000000FF")
+                item.colorTo = hexColor(i["colorTo"], "")
+                item.radius = radiusIn(i["radius"], item.w, item.h)
+                item.edge = 0
+                if type(i["border"]) = "roAssociativeArray" then
+                    item.edgeColor = hexColor(i["border"]["color"], "")
+                    if item.edgeColor <> "" then item.edge = numberIn(i["border"]["width"], 1, 40, 0)
+                end if
                 keep = item.w > 0 and item.h > 0
             else if item.kind = "progress" then
                 item.color = hexColor(i["color"], "0xF2B33DFF")
@@ -39,8 +79,8 @@ function readItems(list as dynamic, base as string) as object
                 item.goal = share(i["to"], item.value)
                 item.seconds = numberIn(i["seconds"], 0, 86400, 0)
                 keep = item.w > 0 and item.h > 0
-            else if item.kind = "text" or item.kind = "countdown" then
-                item.text = Left(strOr(i["text"], ""), 500)
+            else if item.kind = "text" or item.kind = "countdown" or item.kind = "clock" then
+                item.append(readLook(i))
                 if item.kind = "countdown" then
                     item.seconds = numberIn(i["seconds"], 0, 86400, 0)
                     item.plain = i["format"] = "s"
@@ -48,19 +88,94 @@ function readItems(list as dynamic, base as string) as object
                     if item.plain then item.done = "0"
                     item.done = Left(strOr(i["done"], item.done), 500)
                     item.text = " "
+                else if item.kind = "clock" then
+                    item.time = numberIn(i["time"], 0, 86399, -1)
+                    item.format = strOr(i["format"], "")
+                    item.shiftIn = -1
+                    if type(i["shift"]) = "roAssociativeArray" then
+                        item.shiftIn = numberIn(i["shift"]["in"], 0, 2000000, -1)
+                        item.shiftBy = numberIn(i["shift"]["by"], -86400, 86400, 0)
+                    end if
+                    item.text = ""
+                    if item.time >= 0 then item.text = " "
                 end if
-                item.size = numberIn(i["size"], 12, 400, 40)
-                item.bold = i["bold"] = true
-                item.color = hexColor(i["color"], "0xF4F6FFFF")
-                item.align = "left"
-                if i["align"] = "center" or i["align"] = "right" then item.align = i["align"]
-                item.lines = numberIn(i["lines"], 1, 40, 1)
                 keep = item.text <> ""
+            else if item.kind = "column" then
+                item.gap = numberIn(i["gap"], 0, 1080, 0)
+                item.parts = []
+                if type(i["items"]) = "roArray" then
+                    for each t in i["items"]
+                        if type(t) = "roAssociativeArray" and item.parts.count() < 12 then
+                            part = readLook(t)
+                            if part.text <> "" then item.parts.push(part)
+                        end if
+                    end for
+                end if
+                keep = item.w > 0 and item.parts.count() > 0
+            else if item.kind = "grid" then
+                item.append(readGrid(i))
+                keep = item.w > 0 and item.h > 0 and item.cells.count() > 0 and grids < 4 and cells + item.cells.count() <= 200
+                if keep then
+                    grids = grids + 1
+                    cells = cells + item.cells.count()
+                end if
             end if
             if keep then out.push(item)
         end if
     end for
     return out
+end function
+
+' How a text looks: the same fields for a text, a countdown, a clock and a line in a column.
+function readLook(i as object) as object
+    look = { text: Left(strOr(i["text"], ""), 500), size: numberIn(i["size"], 12, 400, 40), bold: i["bold"] = true, color: hexColor(i["color"], "0xF4F6FFFF"), align: "left", lines: numberIn(i["lines"], 1, 40, 1) }
+    if i["align"] = "center" or i["align"] = "right" then look.align = i["align"]
+    return look
+end function
+
+' cells: row by row, each invalid (empty) or { text, color, fill ("": none), bold }.
+function readGrid(i as object) as object
+    g = { rows: numberIn(i["rows"], 0, 100, 0), cols: numberIn(i["cols"], 0, 100, 0), gap: numberIn(i["gap"], 0, 200, 0), size: numberIn(i["size"], 12, 400, 40), radius: numberIn(i["radius"], 0, 1080, 0), align: "center", cells: [] }
+    if i["align"] = "left" or i["align"] = "right" then g.align = i["align"]
+    if g.rows * g.cols < 1 or g.rows * g.cols > 100 or type(i["cells"]) <> "roArray" then return g
+    color = hexColor(i["color"], "0xF4F6FFFF")
+    fill = hexColor(i["fill"], "")
+    for n = 0 to g.rows * g.cols - 1
+        c = i["cells"][n]
+        cell = invalid
+        if GetInterface(c, "ifString") <> invalid then
+            cell = { text: Left(c, 20), color: color, fill: fill, bold: i["bold"] = true }
+        else if type(c) = "roAssociativeArray" then
+            cell = { text: Left(strOr(c["text"], ""), 20), color: hexColor(c["color"], color), fill: hexColor(c["fill"], fill), bold: i["bold"] = true }
+            if c["bold"] = true or c["bold"] = false then cell.bold = c["bold"]
+        end if
+        g.cells.push(cell)
+    end for
+    return g
+end function
+
+' More than half the shorter side would be more than a circle.
+function radiusIn(value as dynamic, w as integer, h as integer) as integer
+    half = w \ 2
+    if h < w then half = h \ 2
+    return numberIn(value, 0, half, 0)
+end function
+
+' The venue's time, `passed` seconds after the document was fetched.
+function clockText(item as object, passed as float) as string
+    t = item.time + Int(passed)
+    if item.shiftIn >= 0 and passed >= item.shiftIn then t = t + item.shiftBy
+    t = ((t mod 86400) + 86400) mod 86400
+    h = t \ 3600
+    mins = ((t mod 3600) \ 60).toStr()
+    if Len(mins) = 1 then mins = "0" + mins
+    if item.format = "H:mm" then return h.toStr() + ":" + mins
+    half = " AM"
+    if h >= 12 then half = " PM"
+    if item.format = "h:mm" then half = ""
+    h = h mod 12
+    if h = 0 then h = 12
+    return h.toStr() + ":" + mins + half
 end function
 
 ' 0 to 1, for progress bars.

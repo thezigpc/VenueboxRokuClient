@@ -15,13 +15,19 @@ end function
 ' "#f2b33d" / "#fff" / "#rrggbbaa" -> "0xRRGGBBAA". Anything else -> fallback.
 function hexColor(value as dynamic, fallback as string) as string
     if GetInterface(value, "ifString") = invalid then return fallback
+    ' A big scene names the same few colours thousands of times.
+    if m.hexSeen = invalid or m.hexSeen.count() > 500 then m.hexSeen = {}
+    known = m.hexSeen[value]
+    if known <> invalid then return known
     if not CreateObject("roRegex", "^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$", "i").isMatch(value) then return fallback
     h = Mid(value, 2)
     if Len(h) = 3 then
         h = Mid(h, 1, 1) + Mid(h, 1, 1) + Mid(h, 2, 1) + Mid(h, 2, 1) + Mid(h, 3, 1) + Mid(h, 3, 1)
     end if
     if Len(h) = 6 then h = h + "FF"
-    return "0x" + UCase(h)
+    h = "0x" + UCase(h)
+    m.hexSeen[value] = h
+    return h
 end function
 
 ' The Video node's streamFormat, from the MIME type or else the link's extension.

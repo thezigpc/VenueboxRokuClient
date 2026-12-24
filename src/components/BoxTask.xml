@@ -4,6 +4,8 @@
     <interface>
         <!-- { box, setup }: the box that started the app; only used while not paired -->
         <field id="offer" type="assocarray" />
+        <!-- for hello: { effects, screensaver }, what this TV can draw and its screensaver's minutes -->
+        <field id="facts" type="assocarray" />
         <!-- to the task: a message for the box; a staff command { kind: "address"|"box"|"forget"|"search" } -->
         <field id="outbox" type="assocarray" alwaysNotify="true" />
         <field id="command" type="assocarray" alwaysNotify="true" />

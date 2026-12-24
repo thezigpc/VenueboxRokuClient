@@ -1,8 +1,9 @@
 # Venuebox Roku client: project notes
 
-Status: **v0.4.3** (2026-12-24). On a real Roku TV (G140X, OS 16.0.4) 0.4.2 installs, pairs, stays
+Status: **v0.5.0** (2026-12-24; not released until the screen test is back from a real TV). On a real Roku TV (G140X, OS 16.0.4) 0.4.2 installs, pairs, stays
 connected and draws the menu (seen for 90 s). 0.4.3 adds the screen test (`*` > Screen test): it shows
-what "Level 2" scenes in the contract need a real TV to prove. Level 2 itself isn't built yet.
+what "Level 2" scenes in the contract need a real TV to prove. 0.5.0 draws Level 2 (box 0.56.0 / SDK
+0.36.0), tested only in the simulator.
 
 The box can't encode HLS yet, so games don't show on a Roku. From box 0.54.0 / SDK 0.35.0 it sends
 **native scenes** (menus, photo wall, leaderboards the TV draws from JSON; `SceneView`, `SceneTask`,
@@ -36,6 +37,10 @@ ask the box session (ListAgents, name starts with `gamebroker`) to change the co
 
 ## Layout
 - `src/components/BoxTask.*`: all networking (find, pair, control channel), on its own thread.
+- `src/source/order.brs`: which slide comes next; pure, every rule is checked in `test/unit.brs`.
+- `src/components/PictureTask.*`: keeps an `offline` scene's pictures in `cachefs:` (20 MB). Roku may
+  delete them at any time, so `SceneView` falls back to the link.
+- Roku's `Effect` node (OS 16) draws a border outside its rect; `SceneView.panel` shrinks the rect.
 - `src/components/ScreenTest.*`: the screen test; remove it once Level 2 is proven.
 - `src/components/MainScene.*`: the screen, the player, captions, announcements, remote keys.
 - Never print, store or send back a `video` link: it carries the media server's key.

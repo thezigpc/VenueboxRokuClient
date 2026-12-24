@@ -13,13 +13,16 @@ sub init()
     m.link = { state: "searching" } ' the box task's last status
     m.boxList = []
     m.ann = invalid
-    m.annHeight = 0
+    m.capRows = 0 ' caption lines up now, and the size they were asked to be
+    m.capSize = 63
+    m.news = {} ' for the next state message: effects or screensaver, when changed
     m.test = invalid ' the screen test, while it is open
 
     m.box.observeField("status", "onStatus")
     m.box.observeField("inbox", "onMessage")
     m.video.observeField("state", "onVideoState")
     m.native.observeField("state", "onNativeState")
+    m.native.observeField("captions", "placeWords")
     m.boxes.observeField("itemSelected", "onBoxPicked")
     m.retryTimer.observeField("fire", "startPage")
     m.captionTimer.observeField("fire", "hideCaptions")
@@ -159,7 +162,10 @@ sub send(msg as object)
 end sub
 
 sub sendState(showing as string, status as string, detail = "" as string)
-    send({ "type": "state", "screen": "main", "showing": showing, "status": status, "detail": detail })
+    msg = { "type": "state", "screen": "main", "showing": showing, "status": status, "detail": detail }
+    msg.append(m.news)
+    m.news = {}
+    send(msg)
 end sub
 
 sub restart(timer as object)
@@ -394,10 +400,8 @@ sub drawCaption(msg as object)
     if style = invalid then style = {}
     if style["size"] = "small" then size = 47
     if style["size"] = "large" then size = 88
-    m.cap1.font.size = size
-    m.cap2.font.size = size
-    row = Int(size * 1.35)
-    shown = 0
+    m.capSize = size
+    m.capRows = 0
     for i = 1 to 2
         label = m["cap" + i.toStr()]
         at = i - 1
@@ -407,29 +411,142 @@ sub drawCaption(msg as object)
             if style["caps"] = true then text = UCase(text)
             label.text = text
             label.color = lines[at].color
-            label.translation = [60, 16 + shown * row]
-            shown = shown + 1
+            m.capRows = m.capRows + 1
         else
             label.text = ""
         end if
     end for
-    m.capHeight = 32 + shown * row
-    m.capBack.height = m.capHeight
     m.captions.visible = true
-    placeCaptions()
+    placeWords()
     restart(m.captionTimer)
 end sub
 
-sub placeCaptions()
-    if not m.captions.visible then return
-    room = 0
-    if m.announcement.visible and m.ann.bottom then room = m.annHeight
-    m.captions.translation = [0, 1080 - room - m.capHeight]
+' ---------------------------------------------------------------- where they go
+
+' Captions and the announcement: in the scene's own box when it names one, else as bars
+' across the screen.
+sub placeWords()
+    ann = m.announcement.visible
+    cap = m.captions.visible and m.capRows > 0
+    area = m.native.captions
+    if m.mode = "scene" and area <> invalid and area.w > 0 then
+        wordsInBox(area, ann, cap)
+        return
+    end if
+    if ann then
+        tall = sizeAnnouncement(1920, 50, 0) + 20
+        top = 0
+        if m.ann.bottom then top = 1080 - tall
+        plateAt(m.announcement, m.annBack, 0, top, 1920, tall)
+        m.annText.translation = [60, 18]
+    end if
+    if cap then
+        room = 0
+        if ann and m.ann.bottom then room = tall
+        high = sizeCaptions(1920, m.capSize, m.capRows) + 16
+        plateAt(m.captions, m.capBack, 0, 1080 - room - high, 1920, high)
+        for each label in [m.cap1, m.cap2]
+            label.translation = [60, label.translation[1] + 8]
+        end for
+    end if
 end sub
+
+' The announcement above, captions below. Both shrink together to 28 pixels at the smallest;
+' if they still don't fit, the newest caption line alone, and then only the announcement.
+sub wordsInBox(area as object, ann as boolean, cap as boolean)
+    size = 50
+    if cap then size = m.capSize
+    rows = m.capRows
+    while true
+        annSize = size
+        if annSize > 50 then annSize = 50
+        annTall = 0
+        if ann then annTall = sizeAnnouncement(area.w, annSize, 0)
+        capTall = 0
+        if cap then capTall = sizeCaptions(area.w, size, rows)
+        if annTall + capTall <= area.h then exit while
+        if size > 28 then
+            size = size - 5
+            if size < 28 then size = 28
+        else if cap and rows > 1 then
+            rows = 1
+            size = m.capSize
+        else if ann and cap then
+            cap = false
+            size = 50
+        else if ann then
+            annTall = sizeAnnouncement(area.w, 28, area.h)
+            exit while
+        else
+            exit while
+        end if
+    end while
+    if ann then
+        plateAt(m.announcement, m.annBack, area.x, area.y, area.w, annTall)
+        m.annText.translation = [20, 8]
+    end if
+    if cap then
+        plateAt(m.captions, m.capBack, area.x, area.y + area.h - capTall, area.w, capTall)
+    else
+        m.captions.translation = [0, 1080] ' no room: off the screen until the announcement ends
+    end if
+end sub
+
+sub plateAt(group as object, back as object, x as integer, y as integer, w as integer, h as integer)
+    back.width = w
+    back.height = h
+    group.translation = [x, y]
+end sub
+
+' Lays the announcement out at this size and says how tall it is. most: cut it off there.
+function sizeAnnouncement(w as integer, size as integer, most as integer) as integer
+    side = 20
+    if w = 1920 then side = 60
+    m.annText.font.size = size
+    m.annText.width = w - 2 * side
+    m.annText.maxLines = 0
+    if most > 0 then
+        lines = Int((most - 16) / (size * 1.35))
+        if lines < 1 then lines = 1
+        m.annText.maxLines = lines
+        return most
+    end if
+    return Int(m.annText.boundingRect().height) + 16
+end function
+
+' The newest `rows` caption lines, narrower than asked when a line is too long for a small box.
+function sizeCaptions(w as integer, size as integer, rows as integer) as integer
+    side = 20
+    if w = 1920 then side = 60
+    for i = 1 to 2
+        label = m["cap" + i.toStr()]
+        label.font.size = size
+        if w < 1920 and label.text <> "" then
+            label.width = 0
+            wide = label.boundingRect().width
+            if wide > w - 2 * side then
+                small = Int(size * (w - 2 * side) / wide)
+                if small < 28 then small = 28
+                label.font.size = small
+            end if
+        end if
+        label.width = w - 2 * side
+    end for
+    tall = Int(size * 1.35)
+    m.cap1.visible = rows = m.capRows
+    at = 0
+    if m.cap1.visible then
+        m.cap1.translation = [side, 8]
+        at = 1
+    end if
+    m.cap2.translation = [side, 8 + at * tall]
+    return 16 + rows * tall
+end function
 
 sub hideCaptions()
     m.captionTimer.control = "stop"
     m.captions.visible = false
+    m.capRows = 0
     m.cap1.text = ""
     m.cap2.text = ""
 end sub
@@ -470,16 +587,11 @@ end sub
 sub drawAnnouncement()
     onScreen = m.movie <> invalid or ((m.mode = "page" or m.mode = "scene") and m.page.loaded)
     if m.ann <> invalid and onScreen then
-        m.annHeight = Int(m.annText.boundingRect().height) + 36
-        m.annBack.height = m.annHeight
-        top = 0
-        if m.ann.bottom then top = 1080 - m.annHeight
-        m.announcement.translation = [0, top]
         m.announcement.visible = true
     else
         m.announcement.visible = false
     end if
-    placeCaptions()
+    placeWords()
 end sub
 
 sub endAnnouncement()
@@ -556,6 +668,19 @@ sub onMenu()
 end sub
 
 sub onFacts()
+    ' What the box is told about this TV. -1: it won't say when its screensaver starts.
+    probe = CreateObject("roSGNode", "Effect")
+    now = { "effects": false }
+    if probe <> invalid then now["effects"] = probe.supported = true
+    if m.top.facts.screensaver >= 0 then now["screensaver"] = m.top.facts.screensaver
+    was = m.box.facts
+    m.box.facts = now
+    if was <> invalid then
+        if FormatJson(was) <> FormatJson(now) then
+            m.news = now
+            if m.page = invalid then sendState("", "off") else sendPageState()
+        end if
+    end if
     if m.test <> invalid then m.test.facts = m.top.facts
 end sub
 

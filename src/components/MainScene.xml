@@ -9,6 +9,7 @@
     </interface>
     <script type="text/brightscript" uri="pkg:/source/util.brs" />
     <script type="text/brightscript" uri="pkg:/source/scene.brs" />
+    <script type="text/brightscript" uri="pkg:/source/order.brs" />
     <script type="text/brightscript" uri="MainScene.brs" />
     <children>
         <Rectangle id="back" width="1920" height="1080" color="0x101528FF" />

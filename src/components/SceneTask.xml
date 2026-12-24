@@ -8,9 +8,12 @@
         <!-- set it to fetch now: the box says the page changed -->
         <field id="poke" type="boolean" alwaysNotify="true" />
         <field id="scene" type="assocarray" alwaysNotify="true" />
+        <!-- set when nothing has answered for the scene's offline.maxAge: it must come down -->
+        <field id="expired" type="boolean" alwaysNotify="true" />
         <field id="problem" type="string" alwaysNotify="true" />
     </interface>
     <script type="text/brightscript" uri="pkg:/source/util.brs" />
     <script type="text/brightscript" uri="pkg:/source/scene.brs" />
+    <script type="text/brightscript" uri="pkg:/source/order.brs" />
     <script type="text/brightscript" uri="SceneTask.brs" />
 </component>

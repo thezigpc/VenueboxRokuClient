@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Keeps a scene's pictures as files, so its slides stay whole while the box is away. -->
+<component name="PictureTask" extends="Task">
+    <interface>
+        <!-- { urls, cookie: { origin, header } }: the pictures to keep, in slide order; all others are deleted -->
+        <field id="want" type="assocarray" alwaysNotify="true" />
+        <!-- a link whose file turned out to be gone -->
+        <field id="lost" type="string" alwaysNotify="true" />
+        <!-- [{ url, file }] kept now -->
+        <field id="files" type="array" alwaysNotify="true" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/source/util.brs" />
+    <script type="text/brightscript" uri="pkg:/source/scene.brs" />
+    <script type="text/brightscript" uri="pkg:/source/order.brs" />
+    <script type="text/brightscript" uri="PictureTask.brs" />
+</component>
