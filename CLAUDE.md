@@ -55,6 +55,10 @@ ask the box session (ListAgents, name starts with `gamebroker`) to change the co
   app then goes to that box and sends `setup` once in `/pair/start`; a paired one ignores both.
   `setup` is a **proposal** to GameBroker, not in the contract yet.
 
+- **Licence:** Roku's Developer Tools License Agreement (2026-08-28, section 4.2) allows sideloading
+  only for "internal, non-public, non-commercial" testing on devices linked to the developer's own
+  account. Showing it to a venue's customers needs the Streaming Store. The owner's decision is open.
+
 ## Rules
 - Don't send keypresses, launches or power commands to the user's Rokus without asking
   (sideloading the dev channel counts as a launch: ask first).
