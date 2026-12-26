@@ -1,9 +1,9 @@
 # Venuebox Roku client: project notes
 
-Status: **v0.5.0** (2026-12-24; not released until the screen test is back from a real TV). On a real Roku TV (G140X, OS 16.0.4) 0.4.2 installs, pairs, stays
-connected and draws the menu (seen for 90 s). 0.4.3 adds the screen test (`*` > Screen test): it shows
-what "Level 2" scenes in the contract need a real TV to prove. 0.5.0 draws Level 2 (box 0.56.0 / SDK
-0.36.0), tested only in the simulator.
+Status: **v0.6.0** (built 2026-12-26). On a real Roku TV (G140X, OS 16.0.4) 0.4.2 installs, pairs, stays
+connected and draws the menu (seen for 90 s). Tested only in the simulator, still to be seen on that TV:
+Level 2 scenes (0.5.0; `*` > Screen test shows what a real TV has to prove) and movies (0.6.0: bar with
+title and time, HDR in hello, jumps, a movie that survives a reconnect). No video has played on a real Roku yet.
 
 The box can't encode HLS yet, so games don't show on a Roku. From box 0.54.0 / SDK 0.35.0 it sends
 **native scenes** (menus, photo wall, leaderboards the TV draws from JSON; `SceneView`, `SceneTask`,
@@ -43,6 +43,9 @@ ask the box session (ListAgents, name starts with `gamebroker`) to change the co
 - Roku's `Effect` node (OS 16) draws a border outside its rect; `SceneView.panel` shrinks the rect.
 - `src/components/ScreenTest.*`: the screen test; remove it once Level 2 is proven.
 - `src/components/MainScene.*`: the screen, the player, captions, announcements, remote keys.
+- Movies: `m.movie.goal` is where the player was sent; it is reported until the player gets there. Tracks
+  aren't declared: showing a subtitle means changing the TV's own caption setting. Tests fake the player
+  (`player*` in `test/harness.mjs`).
 - Never print, store or send back a `video` link: it carries the media server's key.
 
 ## Commands

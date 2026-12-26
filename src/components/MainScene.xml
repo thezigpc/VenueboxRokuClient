@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8" ?>
-<!-- Drawn back to front: status panel, native scene, video, captions, announcement, identify. -->
+<!-- Drawn back to front: status panel, native scene, video, its bar, captions, announcement, identify. -->
 <component name="MainScene" extends="Scene">
     <interface>
         <!-- { box, setup } from the launch: setting it starts the app -->
@@ -22,7 +22,15 @@
             <Label id="hint" translation="[160,980]" width="1600" horizAlign="center" color="0x7F88A8FF" font="font:LargeSystemFont" />
         </Group>
         <SceneView id="native" visible="false" />
+        <Rectangle id="dark" width="1920" height="1080" color="0x000000FF" visible="false" />
         <Video id="video" width="1920" height="1080" visible="false" enableUI="false" enableTrickPlay="false" />
+        <Group id="bar" visible="false">
+            <Rectangle width="1920" height="170" color="0x000000B8" />
+            <Label id="barTitle" translation="[60,24]" width="1240" color="0xF4F6FFFF" font="font:LargeBoldSystemFont" />
+            <Label id="barTime" translation="[1320,28]" width="540" horizAlign="right" color="0xF4F6FFFF" font="font:LargeSystemFont" />
+            <Rectangle id="barLine" translation="[60,118]" width="1800" height="10" color="0xFFFFFF40" />
+            <Rectangle id="barDone" translation="[60,118]" width="0" height="10" color="0xF2B33DFF" />
+        </Group>
         <Group id="captions" visible="false">
             <Rectangle id="capBack" width="1920" color="0x000000E0" />
             <Label id="cap1" translation="[60,0]" width="1800" horizAlign="center" color="0xFFFFFFFF" font="font:LargeBoldSystemFont" />
@@ -40,6 +48,7 @@
         <Timer id="captionTimer" duration="8" />
         <Timer id="annTimer" />
         <Timer id="identifyTimer" duration="6" />
+        <Timer id="barTimer" duration="5" />
         <Timer id="reportTimer" duration="10" repeat="true" />
         <BoxTask id="box" />
     </children>

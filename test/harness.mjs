@@ -44,13 +44,38 @@ export async function press(key) {
   await sleep(250);
 }
 
+// The simulator has no decoder. This plays the player's part: it hears what the app asks of the
+// Video node, and answers with the events and positions a player would give.
+export const player = { asked: [], auto: true };
+const store = (name, v) => Atomics.store(shared, brs.DataType[name], v);
+export const playerSays = (event) => store("VDO", brs.MediaEvent[event]);
+export const playerAt = (secs) => store("VPS", secs);
+function hearPlayer(command) {
+  if (command.startsWith("rect")) return;
+  player.asked.push(command);
+  if (!player.auto) return;
+  const [what, value] = command.split(",");
+  if (what === "seek") setTimeout(() => (playerSays("StartStream"), playerAt(Number(value) / 1000)), 300);
+  if (what === "pause") playerSays("Paused");
+  if (what === "resume") playerSays("Resumed");
+}
+/** The player starts, at `secs` of a video this long. */
+export async function playerStarts(secs, long) {
+  store("VDR", long);
+  playerSays("StartStream");
+  await sleep(200);
+  playerAt(secs);
+  await sleep(200);
+}
+
 const DEV = "venueboxtest";
 /** Starts an app folder. `registry`: the "venuebox" section to begin with. One app per process. */
 export async function runApp({ root = SRC, registry = {}, launch = {} } = {}) {
   let out = "";
   let frame;
   brs.subscribeHost("test", (event, data) => {
-    if (event === "message" && typeof data === "string") out += data.replace(/^[a-z]+,/, "") + "\n";
+    if (event === "message" && typeof data === "string" && data.startsWith("video,")) hearPlayer(data.slice(6));
+    else if (event === "message" && typeof data === "string") out += data.replace(/^[a-z]+,/, "") + "\n";
     else if (event === "frame") frame = data;
     else if (event === "stdout" || event === "stderr" || event === "error") out += String(data) + "\n";
   });

@@ -4,7 +4,7 @@ A Venuebox (Bar Games box) display client for Roku. It pairs with the box and sh
 sends: menus, photo walls and leaderboards the TV draws itself, video links, captions and
 announcements.
 
-Status: tested in a simulator only, not yet on a real Roku. Games need the box to encode a video
+Status: pairing and menus work on a real Roku TV; video is tested in a simulator only. Games need the box to encode a video
 stream (HLS), which isn't built yet.
 
 ## Install

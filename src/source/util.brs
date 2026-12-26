@@ -46,6 +46,30 @@ function videoFormat(mime as dynamic, url as string) as string
     return "mp4"
 end function
 
+' 3725 -> "1:02:05", 65 -> "1:05".
+function clockTime(secs as double) as string
+    s = Int(secs)
+    if s < 0 then s = 0
+    out = Right("0" + (s mod 60).toStr(), 2)
+    if s < 3600 then return Int(s / 60).toStr() + ":" + out
+    return Int(s / 3600).toStr() + ":" + Right("0" + (Int(s / 60) mod 60).toStr(), 2) + ":" + out
+end function
+
+' Where a jump may go: not before the start, and not so close to the end that it ends at once.
+function clampSeek(at as double, long as double) as double
+    if long > 10 and at > long - 5 then at = long - 5
+    if at < 0 then at = 0
+    return at
+end function
+
+' What went wrong, from the Video node's errorCode. Its own texts can name the link: never those.
+function videoProblem(code as integer) as string
+    if code = -1 then return "The TV couldn't reach the media server, or it refused the video."
+    if code = -2 then return "The media server took too long to answer."
+    if code = -5 then return "This Roku can't play that video format."
+    return "The Roku couldn't play this video (code " + code.toStr() + ")."
+end function
+
 function isHttpUrl(url as dynamic) as boolean
     if GetInterface(url, "ifString") = invalid then return false
     u = LCase(url)

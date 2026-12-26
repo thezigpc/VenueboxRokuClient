@@ -1,14 +1,16 @@
 sub init()
-    for each id in ["title", "code", "detail", "hint", "boxes", "video", "native", "captions", "capBack", "cap1", "cap2", "announcement", "annBack", "annText", "identify", "idText", "retryTimer", "captionTimer", "annTimer", "identifyTimer", "reportTimer", "box"]
+    for each id in ["title", "code", "detail", "hint", "boxes", "video", "native", "captions", "capBack", "cap1", "cap2", "announcement", "annBack", "annText", "identify", "idText", "retryTimer", "captionTimer", "annTimer", "identifyTimer", "reportTimer", "box", "dark", "bar", "barTitle", "barTime", "barLine", "barDone", "barTimer"]
         m[id] = m.top.findNode(id)
     end for
     ' A system font at our own size (an inline <Font> with a system font draws nothing in the simulator).
-    sizes = { brand: 44, title: 64, code: 200, detail: 38, hint: 28, cap1: 63, cap2: 63, annText: 50, idText: 140 }
+    sizes = { brand: 44, title: 64, code: 200, detail: 38, hint: 28, cap1: 63, cap2: 63, annText: 50, idText: 140, barTitle: 40, barTime: 34 }
     for each id in sizes
         m.top.findNode(id).font.size = sizes[id]
     end for
     m.page = invalid ' the box's last "show"
-    m.movie = invalid ' { title } while a video link plays over it
+    m.movie = invalid ' { title, goal, waited } while a video link plays over it
+    m.since = CreateObject("roTimespan") ' since the box last welcomed us
+    m.barRoom = 0 ' how much of the bottom an announcement takes
     m.mode = "" ' what's on: "page" (stream), "scene" (native), "movie" or ""
     m.link = { state: "searching" } ' the box task's last status
     m.boxList = []
@@ -21,6 +23,7 @@ sub init()
     m.box.observeField("status", "onStatus")
     m.box.observeField("inbox", "onMessage")
     m.video.observeField("state", "onVideoState")
+    m.video.observeField("position", "onPosition")
     m.native.observeField("state", "onNativeState")
     m.native.observeField("captions", "placeWords")
     m.boxes.observeField("itemSelected", "onBoxPicked")
@@ -29,6 +32,7 @@ sub init()
     m.annTimer.observeField("fire", "endAnnouncement")
     m.identifyTimer.observeField("fire", "hideIdentify")
     m.reportTimer.observeField("fire", "reportMovie")
+    m.barTimer.observeField("fire", "hideBar")
     drawPanel()
     m.top.setFocus(true)
 end sub
@@ -46,6 +50,10 @@ sub onStatus(event as object)
     ' Not paired any more: whatever was on belonged to the old box.
     if m.link.state = "pairing" or m.link.state = "searching" then
         clearPage()
+    end if
+    if m.link.state = "connected" then
+        m.since.mark()
+        reportMovie() ' a movie played on while the box was away: its new session doesn't know
     end if
     drawPanel()
 end sub
@@ -184,11 +192,17 @@ sub showPage(msg as object)
     ' After a reconnect the box sends the same page again: leave a running picture alone.
     same = m.page <> invalid and m.page.url = url and playable and m.mode = mode and not m.page.failed
     loaded = same and m.page.loaded
+    ' Under a movie, the same page again (after a reconnect) or the first one after the start
+    ' (sent at about the same time as the movie) isn't somebody choosing another page.
+    under = m.movie <> invalid and m.page = invalid and m.since.totalSeconds() < 10
+    if m.movie <> invalid and m.page <> invalid then under = m.page.url = url
     m.page = { url: url, title: msg["title"], playable: playable, scene: scene, failed: false, loaded: false, idle: LCase(Left(url, 5)) = "data:" }
     m.page.loaded = loaded
     m.page.cookie = screenCookie(msg["cookie"])
     if scene then m.native.cookie = m.page.cookie
-    if m.movie <> invalid then
+    if under then
+        reportMovie()
+    else if m.movie <> invalid then
         endMovie("stopped", "")
     else if same then
         sendPageState()
@@ -261,6 +275,8 @@ sub stopPlayer()
     m.retryTimer.control = "stop"
     m.video.control = "stop"
     m.video.visible = false
+    m.dark.visible = false
+    hideBar()
     if m.native.url <> "" then m.native.url = ""
     m.native.visible = false
 end sub
@@ -293,10 +309,12 @@ sub onVideoState()
         drawAnnouncement()
     else if m.mode = "movie" then
         if state = "error" then
-            endMovie("error", "The Roku couldn't play this video.")
+            endMovie("error", videoProblem(m.video.errorCode))
         else if state = "finished" then
             endMovie("stopped", "")
         else if state = "playing" or state = "paused" or state = "buffering" then
+            m.movie.waited.mark()
+            showBar()
             reportMovie()
         end if
     end if
@@ -313,8 +331,31 @@ end function
 
 sub addPosition(msg as object)
     if m.movie = invalid then return
-    msg["position"] = Int(m.video.position)
+    msg["position"] = Int(movieAt())
     if m.video.duration > 0 then msg["duration"] = Int(m.video.duration)
+end sub
+
+' Where the movie is. Until the player has got to where it was sent (a start part-way, a jump)
+' it still names the old place, or 0: then this is the place it was sent to.
+function movieAt() as double
+    if m.movie.goal >= 0 then return m.movie.goal
+    return m.video.position
+end function
+
+sub onPosition()
+    if m.movie = invalid then return
+    if m.movie.goal >= 0 and m.video.state = "playing" then
+        ' A jump lands on the nearest key frame. If it lands far off, believe the player after 5 s.
+        if Abs(m.video.position - m.movie.goal) < 12 or m.movie.waited.totalSeconds() >= 5 then m.movie.goal = -1
+    end if
+    if m.bar.visible then drawBar()
+end sub
+
+sub jumpTo(at as double)
+    m.movie.goal = clampSeek(at, m.video.duration)
+    m.movie.waited.mark()
+    m.video.seek = m.movie.goal
+    showBar()
 end sub
 
 sub reportMovie()
@@ -354,8 +395,11 @@ sub videoOp(msg as object)
             if isNumber(msg["startAt"]) then content.playStart = Int(msg["startAt"])
             stopPlayer()
             hideCaptions()
-            m.movie = { title: content.title }
+            m.movie = { title: content.title, goal: -1, waited: CreateObject("roTimespan") }
+            if content.playStart > 0 then m.movie.goal = content.playStart
+            m.dark.visible = true
             play(content, "movie")
+            showBar()
             restart(m.reportTimer)
             drawAnnouncement()
         end if
@@ -369,7 +413,7 @@ sub videoOp(msg as object)
     else if op = "pause" or op = "resume" then
         m.video.control = op
     else if op = "seek" and isNumber(msg["position"]) then
-        m.video.seek = msg["position"]
+        jumpTo(msg["position"])
     else if op <> "stop" then
         reply["ok"] = false
         reply["reason"] = "unsupported"
@@ -377,6 +421,38 @@ sub videoOp(msg as object)
     end if
     send(reply)
     if op = "stop" then endMovie("stopped", "")
+end sub
+
+' The bar with the title and the time: while it loads, and for 5 seconds after a change.
+sub showBar()
+    m.bar.visible = true
+    m.barTimer.control = "stop"
+    if movieState() <> "loading" then m.barTimer.control = "start"
+    drawBar()
+end sub
+
+sub drawBar()
+    m.bar.translation = [0, 1080 - m.barRoom - 170]
+    m.barTitle.text = m.movie.title
+    state = movieState()
+    words = clockTime(movieAt())
+    long = m.video.duration
+    if long > 0 then words = words + " / " + clockTime(long)
+    if state = "loading" then words = "Loading..."
+    if state = "paused" then words = "Paused   " + words
+    m.barTime.text = words
+    m.barLine.visible = long > 0
+    m.barDone.visible = long > 0
+    if long > 0 then
+        part = movieAt() / long
+        if part > 1 then part = 1
+        m.barDone.width = 1800 * part
+    end if
+end sub
+
+sub hideBar()
+    m.barTimer.control = "stop"
+    m.bar.visible = false
 end sub
 
 ' ---------------------------------------------------------------- captions and announcements
@@ -428,6 +504,7 @@ end sub
 sub placeWords()
     ann = m.announcement.visible
     cap = m.captions.visible and m.capRows > 0
+    m.barRoom = 0
     area = m.native.captions
     if m.mode = "scene" and area <> invalid and area.w > 0 then
         wordsInBox(area, ann, cap)
@@ -436,7 +513,10 @@ sub placeWords()
     if ann then
         tall = sizeAnnouncement(1920, 50, 0) + 20
         top = 0
-        if m.ann.bottom then top = 1080 - tall
+        if m.ann.bottom then
+            top = 1080 - tall
+            m.barRoom = tall
+        end if
         plateAt(m.announcement, m.annBack, 0, top, 1920, tall)
         m.annText.translation = [60, 18]
     end if
@@ -592,6 +672,7 @@ sub drawAnnouncement()
         m.announcement.visible = false
     end if
     placeWords()
+    if m.movie <> invalid and m.bar.visible then drawBar()
 end sub
 
 sub endAnnouncement()
@@ -619,14 +700,12 @@ function onKeyEvent(key as string, press as boolean) as boolean
         return true
     end if
     if m.movie <> invalid then
-        if key = "play" then
+        if key = "play" or key = "OK" then
             if m.video.state = "paused" then m.video.control = "resume" else m.video.control = "pause"
         else if key = "right" or key = "fastforward" then
-            m.video.seek = m.video.position + 30
+            jumpTo(movieAt() + 30)
         else if key = "left" or key = "rewind" then
-            back = m.video.position - 30
-            if back < 0 then back = 0
-            m.video.seek = back
+            jumpTo(movieAt() - 30)
         else if key = "back" then
             endMovie("stopped", "")
         else

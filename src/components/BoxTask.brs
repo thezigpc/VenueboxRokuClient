@@ -291,7 +291,14 @@ function hello() as object
     video = { "containers": ["mp4", "mkv", "mov", "hls"], "video": ["h264"], "audio": ["aac", "mp3"], "maxHeight": 1080, "seek": true, "ranges": ["sdr"] }
     if canDecode("hevc") then
         video["video"].push("hevc")
-        if screenList()[0]["h"] = 2160 then video["maxHeight"] = 2160
+        if screenList()[0]["h"] = 2160 and canDecode("hevc", "main", "5.1") then video["maxHeight"] = 2160
+        ' HDR: the panel shows it, and the decoder takes 10-bit.
+        if canDecode("hevc", "main 10") then
+            panel = m.device.getDisplayProperties()
+            for each range in ["Hdr10", "Hdr10Plus", "HLG"]
+                if panel[range] = true then video["ranges"].push(LCase(range))
+            end for
+        end if
     end if
     for each codec in ["ac3", "eac3"]
         can = m.device.canDecodeAudio({ Codec: codec })
@@ -302,8 +309,11 @@ function hello() as object
     return out
 end function
 
-function canDecode(codec as string) as boolean
-    can = m.device.canDecodeVideo({ Codec: codec })
+function canDecode(codec as string, profile = "" as string, level = "" as string) as boolean
+    ask = { Codec: codec }
+    if profile <> "" then ask["Profile"] = profile
+    if level <> "" then ask["Level"] = level
+    can = m.device.canDecodeVideo(ask)
     return can <> invalid and can.result = true
 end function
 
